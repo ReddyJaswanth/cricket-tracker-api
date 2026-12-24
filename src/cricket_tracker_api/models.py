@@ -26,3 +26,17 @@ class PlayerCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     country: str = Field(min_length=2, max_length=60)
     role: Literal["batter", "bowler", "all-rounder", "wicketkeeper"]
+
+
+class PlayerUpdate(BaseModel):
+    """Fields allowed when updating a player."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    country: str | None = Field(default=None, min_length=2, max_length=60)
+    role: Literal["batter", "bowler", "all-rounder", "wicketkeeper"] | None = None
+
+
+class PlayerResponse(PlayerCreate):
+    """Player returned to API callers (includes server-assigned ID)."""
+
+    id: int
