@@ -1,24 +1,47 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Query, status
 
+from cricket_tracker_api.clients import (
+    ExternalAPIError,
+    fetch_many_venues_weather,
+)
 from cricket_tracker_api.config import settings
+from cricket_tracker_api.db import (
+    create_player_db,
+    delete_player_db,
+    get_player_db,
+    init_db,
+    list_players_db,
+    pool,
+    update_player_db,
+)
 from cricket_tracker_api.models import (
     PlayerCreate,
-    PlayerUpdate,
     PlayerResponse,
+    PlayerUpdate,
     VenueCoordinates,
     VenueWeather,
 )
 
-from cricket_tracker_api.clients import (
-    fetch_venue_weather,
-    fetch_many_venues_weather,
-    ExternalAPIError,
-)
 
-app = FastAPI(title=settings.app_name)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await pool.open()
+    await init_db()
+    yield
+    await pool.close()
 
-_players: dict[int, PlayerResponse] = {}
-_next_id = 1
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
+
+# _players: dict[int, PlayerResponse] = {}
+# _next_id = 1
+
+
+@app.get("/")
+async def root():
+    return {"message": "Hello World"}
 
 
 @app.get("/health", tags=["system"])
@@ -33,26 +56,19 @@ async def health_check() -> dict[str, str]:
     tags=["players"],
 )
 async def create_player(payload: PlayerCreate) -> PlayerResponse:
-    global _next_id
-    player = PlayerResponse(id=_next_id, **payload.model_dump())
-    _players[_next_id] = player
-    _next_id += 1
-    return player
+    return await create_player_db(payload)
 
 
 @app.get("/players", response_model=list[PlayerResponse], tags=["players"])
 async def list_players(
     country: str | None = Query(default=None, description="Filter By Country"),
 ) -> list[PlayerResponse]:
-    players = list(_players.values())
-    if country:
-        return [p for p in players if p.country.lower() == country.lower()]
-    return players
+    return await list_players_db(country)
 
 
 @app.get("/players/{player_id}", tags=["players"])
 async def get_player(player_id: int) -> PlayerResponse:
-    player = _players.get(player_id)
+    player = await get_player_db(player_id)
     if player is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -63,14 +79,12 @@ async def get_player(player_id: int) -> PlayerResponse:
 
 @app.patch("/players/{player_id}", response_model=PlayerResponse, tags=["players"])
 async def update_player(player_id: int, payload: PlayerUpdate) -> PlayerResponse:
-    existing = _players.get(player_id)
-    if existing is None:
+    updated = await update_player_db(player_id, payload)
+    if updated is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Player {player_id} not found.",
         )
-    updated = existing.model_copy(update=payload.model_dump(exclude_unset=True))
-    _players[player_id] = updated
     return updated
 
 
@@ -78,12 +92,12 @@ async def update_player(player_id: int, payload: PlayerUpdate) -> PlayerResponse
     "/players/{player_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["players"]
 )
 async def delete_player(player_id: int) -> None:
-    if player_id not in _players:
+    deleted = await delete_player_db(player_id)
+    if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Player {player_id} not found.",
         )
-    del _players[player_id]
 
 
 @app.post("/venues/weather", response_model=list[VenueWeather], tags=["venues"])
