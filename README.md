@@ -128,7 +128,6 @@ cricket-tracker-api/
 │   ├── db.py            # Async PostgreSQL pool, schema init, and player CRUD
 │   ├── main.py          # FastAPI app, lifespan, and route definitions
 │   ├── models.py        # Request/response Pydantic schemas
-│   └── storage.py       # Unused placeholder (persistence handled in db.py)
 ├── tests/
 │   └── test_clients.py  # Unit tests for Open-Meteo client with MockTransport
 ├── .env.example
