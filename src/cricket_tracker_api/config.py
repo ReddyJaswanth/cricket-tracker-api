@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "Cricket Tracker API"
     app_timeout_seconds: float = 0.5
     data_dir: Path = Path("data")
+    database_url: str = "postgresql://jaswanth:postgres@localhost:5433/cricket_tracker"
 
 
 settings = Settings()
