@@ -1,0 +1,37 @@
+name: CI
+
+# Run on every push to main and on every Pull Request targeting main
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Pull repository code onto the GitHub runner machine
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install uv + the exact Python version from project
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # 3. Install dependencies (including dev tools: ruff, pytest) strictly from uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # 4. Run linter and formatter checks
+      - name: Lint and format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      # 5. Run pytest test suite
+      - name: Run tests
+        run: uv run pytest -v
