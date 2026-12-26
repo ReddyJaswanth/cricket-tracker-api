@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: cricket-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-jaswanth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-cricket_tracker}
+    ports:
+      - "5433:5432"
+    volumes:
+      - cricket_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jaswanth} -d ${POSTGRES_DB:-cricket_tracker}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: .
+    container_name: cricket-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: "Cricket Tracker API"
+      # Notice the hostname is 'db' (the service name), and port is 5432 (internal container port)!
+      DATABASE_URL: postgresql://${POSTGRES_USER:-jaswanth}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-cricket_tracker}
+    ports:
+      - "8000:8000"
+
+volumes:
+  cricket_pgdata:
