@@ -9,14 +9,37 @@ A FastAPI service for managing cricket player records in PostgreSQL and fetching
 - **Automatic Schema Initialization:** FastAPI `lifespan` opens the async connection pool on startup, creates the `players` table and `idx_players_country` index if needed, and closes the pool cleanly on shutdown.
 - **Concurrent Venue Weather:** `POST /venues/weather` fetches current temperature, wind speed, and day/night status concurrently for multiple stadium coordinates via `httpx.AsyncClient` and Open-Meteo.
 - **Configuration:** Environment-driven settings via `pydantic-settings` (`.env` support).
+- **Docker & Compose Support:** Production `Dockerfile` (multi-step `uv sync` build) and `docker-compose.yml` orchestrating the `api` and healthchecked `db` (`postgres:16-alpine`) services.
+- **GitHub Actions CI:** Automated workflow in `.github/workflows/ci.yml` running `ruff check`, `ruff format --check`, and `pytest` on pushes and pull requests to `main`.
 
 ## Prerequisites
 
-- Python `>=3.13`
-- [uv](https://docs.astral.sh/uv/)
-- PostgreSQL 16+ (local installation or Docker)
+- **Option A — Docker Compose (all-in-one):** Docker Engine / Docker Desktop with Compose
+- **Option B — Local Development:** Python `>=3.13`, [uv](https://docs.astral.sh/uv/), and PostgreSQL 16+ (local or Docker)
 
-## Setup
+## Option A: Run with Docker Compose
+
+Build and start both the PostgreSQL (`cricket-postgres`) and FastAPI (`cricket-api`) containers:
+
+```powershell
+docker compose up --build -d
+```
+
+- API base URL: `http://127.0.0.1:8000`
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
+- PostgreSQL host port: `5433` (internal container network uses `db:5432`)
+
+Compose waits until `cricket-postgres` passes its `pg_isready` healthcheck before starting `cricket-api`, and persists database data in a named Docker volume. Optional Compose environment variables `POSTGRES_USER` (`jaswanth`), `POSTGRES_PASSWORD` (`postgres`), and `POSTGRES_DB` (`cricket_tracker`) can be overridden via `.env` or shell environment.
+
+Useful Compose commands:
+
+```powershell
+docker compose ps
+docker compose logs -f api
+docker compose down        # Stop containers (keeps database volume)
+```
+
+## Option B: Local Development Setup
 
 1. **Clone the repository and install dependencies:**
    ```powershell
@@ -52,19 +75,16 @@ A FastAPI service for managing cricket player records in PostgreSQL and fetching
    | `DATA_DIR` | `data` | Directory path reserved for local data |
    | `DATABASE_URL` | `postgresql://jaswanth:postgres@localhost:5433/cricket_tracker` | PostgreSQL connection string |
 
-## Running the Server
+4. **Start the FastAPI development server:**
+   ```powershell
+   uv run uvicorn cricket_tracker_api.main:app --reload
+   ```
 
-Start the FastAPI development server with auto-reload:
+   > **Windows note:** Keep `--reload` enabled during local runs on Windows so Uvicorn uses `SelectorEventLoop` (required by `psycopg` async mode; without `--reload`, Uvicorn defaults to `ProactorEventLoop` on Windows).
 
-```powershell
-uv run uvicorn cricket_tracker_api.main:app --reload
-```
-
-> **Windows note:** Keep `--reload` enabled during local runs on Windows so Uvicorn uses `SelectorEventLoop` (required by `psycopg` async mode; without `--reload`, Uvicorn defaults to `ProactorEventLoop` on Windows).
-
-- Base URL: `http://127.0.0.1:8000`
-- Interactive API docs (Swagger UI): `http://127.0.0.1:8000/docs`
-- Alternative docs (ReDoc): `http://127.0.0.1:8000/redoc`
+   - Base URL: `http://127.0.0.1:8000`
+   - Interactive API docs (Swagger UI): `http://127.0.0.1:8000/docs`
+   - Alternative docs (ReDoc): `http://127.0.0.1:8000/redoc`
 
 ## API Endpoints
 
@@ -121,25 +141,31 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/venues/weather `
 
 ```text
 cricket-tracker-api/
+├── .github/workflows/
+│   └── ci.yml           # GitHub Actions CI (ruff lint/format + pytest)
 ├── src/cricket_tracker_api/
 │   ├── __init__.py      # Package entrypoint
 │   ├── clients.py       # Async Open-Meteo weather client & error handling
 │   ├── config.py        # Pydantic Settings (.env configuration)
 │   ├── db.py            # Async PostgreSQL pool, schema init, and player CRUD
 │   ├── main.py          # FastAPI app, lifespan, and route definitions
-│   ├── models.py        # Request/response Pydantic schemas
+│   └── models.py        # Request/response Pydantic schemas
 ├── tests/
 │   └── test_clients.py  # Unit tests for Open-Meteo client with MockTransport
+├── .dockerignore
 ├── .env.example
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 └── uv.lock
 ```
 
-## Development & Testing
+## Development, Testing & CI
 
-Run the test suite and linter with `uv`:
+Run the exact same checks executed by [.github/workflows/ci.yml](.github/workflows/ci.yml) locally with `uv`:
 
 ```powershell
-uv run pytest
 uv run ruff check .
+uv run ruff format --check .
+uv run pytest -v
 ```
